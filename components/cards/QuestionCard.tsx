@@ -10,7 +10,7 @@ import EditDeleteAction from "../user/EditDeleteAction";
 
 interface Props {
   question: Question;
-  showActionsBtns: boolean;
+  showActionsBtns?: boolean;
 }
 
 const QuestionCard = ({

@@ -195,3 +195,21 @@ export const CreateInteractionSchema = z.object({
   actionId: z.string().min(1),
   authorId: z.string().min(1),
 });
+export const GlobalSearchSchema = z.object({
+  query: z.string().min(1, { message: "Search query is required." }),
+  type: z.string().nullable().optional(),
+});
+
+export const ProfileSchema = z.object({
+  name: z
+    .string()
+    .min(3, { message: "Name must be at least 3 characters." })
+    .max(130, { message: "Name can't be longer than 130 characters." }),
+  username: z
+    .string()
+    .min(3, { message: "Username must be at least 3 characters." })
+    .max(100, { message: "Username can't be longer than 100 characters." }),
+  portfolio: z.union([z.url({ message: "Please provide a valid URL." }), z.literal("")]).optional(),
+  location: z.string().max(100, { message: "Location can't be longer than 100 characters." }).optional(),
+  bio: z.string().max(500, { message: "Bio can't be longer than 500 characters." }).optional(),
+});

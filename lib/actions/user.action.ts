@@ -6,8 +6,11 @@ import { Answer, Question, User } from "@/database";
 
 import action from "../handlers/action";
 import handleError from "../handlers/error";
-import { GetUserSchema, PaginatedSearchParamsSchema } from "../validations";
+import { GetUserSchema, PaginatedSearchParamsSchema, ProfileSchema } from "../validations";
 import { assignBadges } from "../utils";
+import { revalidatePath } from "next/cache";
+import ROUTES from "@/constants/routes";
+import { RequestError } from "../http-error";
 
 export async function getUsers(
   params: PaginatedSearchParams
@@ -306,6 +309,44 @@ export async function getUserStats(params: GetUserParams): Promise<
         totalAnswers: answerStats.count,
         badges,
       },
+    };
+  } catch (error) {
+    return handleError(error) as ErrorResponse;
+  }
+}
+export async function updateUser(params: UpdateUserParams): Promise<ActionResponse<{ user: User }>> {
+  const validationResult = await action({
+    params,
+    schema: ProfileSchema,
+    authorize: true,
+  });
+
+  if (validationResult instanceof Error) {
+    return handleError(validationResult) as ErrorResponse;
+  }
+
+  const userId = validationResult.session?.user?.id;
+  // Only save the fields the profile form is allowed to change
+  const { name, username, portfolio, location, bio } = ProfileSchema.parse(params);
+
+  try {
+    const usernameTaken = await User.exists({ username, _id: { $ne: userId } });
+
+    if (usernameTaken) throw new RequestError(409, "This username is already taken");
+
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      { name, username, portfolio, location, bio },
+      { new: true, runValidators: true }
+    );
+
+    if (!updatedUser) throw new Error("User not found");
+
+    revalidatePath(ROUTES.PROFILE(updatedUser._id.toString()));
+
+    return {
+      success: true,
+      data: { user: JSON.parse(JSON.stringify(updatedUser)) },
     };
   } catch (error) {
     return handleError(error) as ErrorResponse;

@@ -4,6 +4,8 @@ import Theme from "./Theme";
 import MobileNavigation from "./MobileNavigation";
 import { auth } from "@/auth";
 import UserAvatar from "@/components/UserAvatar";
+import GlobalSearch from "@/components/search/GlobalSearch";
+import { Suspense } from "react";
 
 const Navbar = async () => {
   const session = await auth();
@@ -17,7 +19,9 @@ const Navbar = async () => {
         </p>
       </Link>
 
-      <p>Global Search</p>
+      <Suspense fallback={<div className="w-full max-w-150 max-lg:hidden" />}>
+        <GlobalSearch />
+      </Suspense>
 
       <div className="flex-between gap-5">
         <Theme />

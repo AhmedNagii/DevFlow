@@ -1,6 +1,6 @@
 "use server";
 
-import mongoose, { QueryFilter } from "mongoose";
+import mongoose, { QueryFilter, Types } from "mongoose";
 
 import Question, { IQuestionDoc } from "@/database/question.model";
 import TagQuestion from "@/database/tag-question.model";
@@ -19,7 +19,8 @@ import {
 import { revalidatePath } from "next/cache";
 import dbConnect from "../mongoose";
 import { after } from "next/server";
-import { Answer, Collection, Vote } from "@/database";
+import { Answer, Collection, Interaction, Vote } from "@/database";
+import { auth } from "@/auth";
 import { createInteraction } from "./interaction.action";
 
 export async function createQuestion(params: CreateQuestionParams): Promise<ActionResponse<Question>> {
@@ -202,6 +203,54 @@ export async function getQuestion(params: GetQuestionParams): Promise<ActionResp
   }
 }
 
+// Recommends questions that share tags with the questions the user recently viewed, upvoted, saved or asked
+async function getRecommendedQuestions({ userId, query, skip, limit }: RecommendationParams) {
+  const interactions = await Interaction.find({
+    user: new Types.ObjectId(userId),
+    actionType: "question",
+    action: { $in: ["view", "upvote", "bookmark", "post"] },
+  })
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .lean();
+
+  const interactedQuestionIds = interactions.map((interaction) => interaction.actionId);
+
+  const interactedQuestions = await Question.find({ _id: { $in: interactedQuestionIds } }).select("tags");
+
+  const tagIds = [
+    ...new Set(interactedQuestions.flatMap((question) => question.tags.map((tag: Types.ObjectId) => tag.toString()))),
+  ];
+
+  const recommendedQuery: QueryFilter<typeof Question> = {
+    _id: { $nin: interactedQuestionIds },
+    author: { $ne: new Types.ObjectId(userId) },
+    tags: { $in: tagIds.map((id) => new Types.ObjectId(id)) },
+  };
+
+  if (query) {
+    recommendedQuery.$or = [
+      { title: { $regex: new RegExp(query, "i") } },
+      { content: { $regex: new RegExp(query, "i") } },
+    ];
+  }
+
+  const total = await Question.countDocuments(recommendedQuery);
+
+  const questions = await Question.find(recommendedQuery)
+    .populate("tags", "name")
+    .populate("author", "name image _id")
+    .sort({ upvotes: -1, views: -1 })
+    .skip(skip)
+    .limit(limit)
+    .lean();
+
+  return {
+    questions: JSON.parse(JSON.stringify(questions)),
+    isNext: total > skip + questions.length,
+  };
+}
+
 export async function getQuestions(
   params: PaginatedSearchParams
 ): Promise<ActionResponse<{ questions: Question[]; isNext: boolean }>> {
@@ -221,7 +270,17 @@ export async function getQuestions(
   const filterQuery: QueryFilter<typeof Question> = {};
 
   if (filter === "recommended") {
-    return { success: true, data: { questions: [], isNext: false } };
+    const session = await auth();
+    const userId = session?.user?.id;
+
+    if (!userId) return { success: true, data: { questions: [], isNext: false } };
+
+    try {
+      const recommended = await getRecommendedQuestions({ userId, query, skip, limit });
+      return { success: true, data: recommended };
+    } catch (error) {
+      return handleError(error) as ErrorResponse;
+    }
   }
 
   if (query) {

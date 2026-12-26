@@ -111,3 +111,27 @@ interface UpdateReputationParams {
   performerId: string;
   authorId: string;
 }
+interface RecommendationParams {
+  userId: string;
+  query?: string;
+  skip: number;
+  limit: number;
+}
+
+interface GlobalSearchParams {
+  query: string;
+  type: string | null;
+}
+
+interface UpdateUserParams {
+  name: string;
+  username: string;
+  portfolio?: string;
+  location?: string;
+  bio?: string;
+}
+
+interface JobFilterParams {
+  query: string;
+  page: string;
+}

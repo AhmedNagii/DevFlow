@@ -96,3 +96,12 @@ export function assignBadges(params: {
 
   return badgeCounts;
 }
+export const processJobTitle = (title?: string | null): string => {
+  if (!title) return "No Job Title";
+
+  const validWords = title
+    .split(" ")
+    .filter((word) => word && word.toLowerCase() !== "undefined" && word.toLowerCase() !== "null");
+
+  return validWords.length > 0 ? validWords.join(" ") : "No Job Title";
+};
